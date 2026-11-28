@@ -1,0 +1,21 @@
+# JS
+node_modules/
+dist/
+.wrangler/
+*.log
+
+# Android
+build/
+.gradle/
+local.properties
+*.iml
+.idea/
+apps/tv/captures/
+
+# Local secrets
+.dev.vars
+.env
+.env.local
+
+# OS
+.DS_Store

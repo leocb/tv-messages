@@ -1,0 +1,3 @@
+# Copy to ~/.gradle/gradle.properties (never commit the real value).
+# Webhook that asks Home Assistant to power the TV off after idle playback.
+tvmsgSleepWebhook=

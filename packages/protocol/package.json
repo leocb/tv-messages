@@ -1,0 +1,11 @@
+{
+  "name": "@tvmsg/protocol",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "test": "node test/run.ts",
+    "vectors": "node test/gen-vectors.ts"
+  }
+}

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+  <uses-feature
+    android:name="android.software.leanback"
+    android:required="true" />
+  <uses-feature
+    android:name="android.hardware.touchscreen"
+    android:required="false" />
+
+  <application
+    android:name=".TvMsgApp"
+    android:allowBackup="false"
+    android:banner="@drawable/tv_banner"
+    android:icon="@drawable/app_icon"
+    android:label="@string/app_name"
+    android:supportsRtl="true"
+    android:usesCleartextTraffic="true"
+    android:theme="@style/Theme.TvMsg">
+
+    <activity
+      android:name=".MainActivity"
+      android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode"
+      android:exported="true"
+      android:launchMode="singleTask"
+      android:screenOrientation="landscape"
+      android:theme="@style/Theme.TvMsg">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+        <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+      </intent-filter>
+
+      <!-- Deep link so Home Assistant can wake the TV and open the app in one
+           remote.turn_on call. Launching by package name is unreliable since
+           the Play Store change the HA docs warn about; a deep link is not. -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data
+          android:scheme="tvmsg"
+          android:host="open" />
+      </intent-filter>
+    </activity>
+
+    <service
+      android:name=".sync.InboxService"
+      android:exported="false"
+      android:foregroundServiceType="dataSync" />
+
+  </application>
+</manifest>

@@ -1,0 +1,40 @@
+name = "tv-messages-relay"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+routes = [
+  { pattern = "relay.msg.leobottaro.com", custom_domain = true }
+]
+
+# Ciphertext only. Metadata and acks live in D1.
+[[d1_databases]]
+binding = "DB"
+database_name = "tv-messages"
+database_id = "7a20b259-424f-4159-8775-40cebd6a4895"
+
+# Encrypted frames. R2 has no egress fee, which is what makes a 15 MB cap sane.
+[[r2_buckets]]
+binding = "BLOB"
+bucket_name = "tv-messages-blobs"
+
+# Only used to cache the FCM OAuth token (~55 min). Never holds message data.
+[[kv_namespaces]]
+binding = "CACHE"
+id = "a61769362cd1423ca46d86ad2b7024eb"
+
+[triggers]
+crons = ["17 3 * * *"]
+
+[vars]
+# Comma separated. Add every origin that may call the API.
+ALLOWED_ORIGIN = "https://msg.leobottaro.com,http://localhost:5173"
+MESSAGE_TTL_DAYS = "7"
+MAX_MESSAGE_BYTES = "15728640"
+MAX_FRAME_BYTES = "1048576"
+MAX_TV_BYTES = "209715200"
+
+# Secrets (set with `wrangler secret put`, never in this file):
+#   FCM_PROJECT_ID
+#   FCM_CLIENT_EMAIL
+#   FCM_PRIVATE_KEY   (service account PKCS#8 PEM, \n escapes are normalised)

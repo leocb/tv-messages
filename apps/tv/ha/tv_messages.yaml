@@ -1,0 +1,115 @@
+# tv_messages.yaml — Home Assistant package
+#
+# Wakes the TV and opens the app when a message is waiting, using the
+# **Android TV Remote** integration (not ADB — adbd is gone in standby).
+#
+# ── Prerequisite on the TV ──────────────────────────────────────────────────
+#   Settings → System → Power and energy → Screenless service → ON
+#
+# TCL ships this off. With it off, the TV drops off the network ~10 s after
+# sleeping and nothing can wake it. With it on, the Android TV Remote service
+# keeps listening in standby — the same channel the Google Home / Google TV
+# remote app uses, which is why that remote can already turn the set on.
+#
+# ── Prerequisite in HA ──────────────────────────────────────────────────────
+#   Settings → Devices & services → Add integration → Android TV Remote
+#   (it is usually auto-discovered). It asks for the pairing code shown on TV.
+#   This creates: remote.<tv> and media_player.<tv>
+#
+# ── Install ─────────────────────────────────────────────────────────────────
+#   configuration.yaml:
+#     homeassistant:
+#       packages: !include_dir_named packages
+#   Copy this file to config/packages/tv_messages.yaml
+#   secrets.yaml:
+#     tvmsg_tv_token: "<the TV's bearer token>"
+#     tvmsg_remote: "remote.living_room_tv"
+#
+# The token is on the TV, not secret to anyone who can read the device:
+#   adb exec-out run-as dev.leocb.tvmsg.debug cat shared_prefs/device.xml
+# It is only valid for this TV's mailbox.
+
+tv_messages:
+  rest:
+    - resource: "https://relay.msg.leobottaro.com/v1/inbox"
+      headers:
+        authorization: !secret tvmsg_tv_token
+      scan_interval: 10
+      sensor:
+        - name: "TV Messages pending"
+          unique_id: tv_messages_pending
+          value_template: "{{ value_json.messages | default([]) | count }}"
+
+  automation:
+    - id: tv_messages_show
+      alias: "TV Messages: show on TV"
+      mode: single
+      trigger:
+        - platform: numeric_state
+          entity_id: sensor.tv_messages_pending
+          above: 0
+      action:
+        # The TV is only intermittently reachable in standby: measured closed at
+        # 5-60 s, open around 90 s, closed again. So wake attempts are retried
+        # until one lands inside a reachable window, then the app opens and
+        # drains the queue. continue_on_error keeps an unavailable entity from
+        # aborting the loop.
+        - repeat:
+            while:
+              - condition: numeric_state
+                entity_id: sensor.tv_messages_pending
+                above: 0
+              - condition: template
+                value_template: "{{ repeat.index <= 12 }}"
+            sequence:
+              - action: remote.turn_on
+                continue_on_error: true
+                target:
+                  entity_id: !secret tvmsg_remote
+              - delay: "00:00:02"
+              # Deep link, not package name: launching by application ID is
+              # unreliable after the Play Store change the HA docs warn about.
+              - action: remote.turn_on
+                continue_on_error: true
+                target:
+                  entity_id: !secret tvmsg_remote
+                data:
+                  activity: "tvmsg://open"
+              - delay: "00:00:18"
+
+    - id: tv_messages_wake_only
+      alias: "TV Messages: wake TV only"
+      mode: single
+      trigger:
+        - platform: state
+          entity_id: sensor.tv_messages_pending
+      condition:
+        - condition: template
+          value_template: "{{ trigger.to_state.state | int(0) > trigger.from_state.state | int(0) }}"
+      action:
+        - action: remote.turn_on
+          target:
+            entity_id: !secret tvmsg_remote
+
+    # Optional: a dashboard/voice command to check the app on demand.
+    - id: tv_messages_open_app
+      alias: "TV Messages: open app"
+      mode: single
+      triggers:
+        - trigger: state
+          entity_id: input_boolean.tv_messages_open
+          to: "on"
+      action:
+        - action: remote.turn_on
+          target:
+            entity_id: !secret tvmsg_remote
+          data:
+            activity: "tvmsg://open"
+        - action: input_boolean.turn_off
+          target:
+            entity_id: input_boolean.tv_messages_open
+
+input_boolean:
+  tv_messages_open:
+    name: TV Messages
+    icon: mdi:message-text

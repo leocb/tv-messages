@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <style name="Theme.TvMsg" parent="android:Theme.Material.NoActionBar">
+    <item name="android:windowBackground">#0b0b0e</item>
+    <item name="android:colorBackground">#0b0b0e</item>
+    <item name="android:statusBarColor">#00000000</item>
+    <item name="android:navigationBarColor">#00000000</item>
+    <item name="android:windowFullscreen">true</item>
+  </style>
+</resources>

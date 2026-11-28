@@ -1,0 +1,17 @@
+name = "tv-messages-pwa"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+routes = [
+  { pattern = "msg.leobottaro.com", custom_domain = true }
+]
+
+# Static assets only: no Worker entry point, so there is no compute in the path.
+[assets]
+directory = "./dist"
+not_found_handling = "single-page-application"
+html_handling = "auto-trailing-slash"
+
+# The relay URL is a build-time input, not a runtime binding:
+#   VITE_RELAY_URL=https://relay.msg.leobottaro.com npm run build
+# Vite inlines VITE_* into the bundle, so it has to be set before `vite build`.

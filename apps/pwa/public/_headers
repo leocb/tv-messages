@@ -1,0 +1,10 @@
+# Hashed build output never changes; cache it hard.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# The service worker must be revalidated, or a deploy can take a day to land.
+/sw.js
+  Cache-Control: no-cache
+
+/manifest.webmanifest
+  Cache-Control: public, max-age=3600
