@@ -1,5 +1,6 @@
 package dev.leocb.tvmsg.ui
 
+import android.app.Activity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -7,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.leocb.tvmsg.AppGraph
 import dev.leocb.tvmsg.data.HistoryStore
@@ -17,6 +19,7 @@ private enum class Screen { Home, History, Settings, Pairing }
 @Composable
 fun AppRoot(graph: AppGraph, relay: String) {
   val scope = rememberCoroutineScope()
+  val context = LocalContext.current
 
   var pairing by remember { mutableStateOf(graph.store.pairing) }
   var screen by remember { mutableStateOf(Screen.Home) }
@@ -42,6 +45,19 @@ fun AppRoot(graph: AppGraph, relay: String) {
     graph.showNewest.value = false
   }
 
+  /**
+   * A takeover that found the TV on gives the screen back to whatever was
+   * showing before it. Called only after the relay was acked: closing the
+   * activity kills this scope, and an un-acked message would ring the doorbell
+   * again the moment it closes.
+   */
+  fun leaveTakeover() {
+    val session = graph.session
+    if (session == null || !session.returns) return
+    graph.session = null
+    (context as? Activity)?.finishAndRemoveTask()
+  }
+
   fun finish(entry: HistoryStore.Entry) {
     scope.launch {
       graph.sync.ackPlayed(entry.id)
@@ -52,16 +68,18 @@ fun AppRoot(graph: AppGraph, relay: String) {
         .filter { !it.played }
         .minByOrNull { it.receivedAt }
       playing = next
+      if (next == null) leaveTakeover()
     }
   }
 
   fun dismiss(entry: HistoryStore.Entry) {
+    playing = null
     scope.launch {
       graph.sync.ackPlayed(entry.id)
       graph.history.markPlayed(entry.id)
       graph.refreshHistory()
+      leaveTakeover()
     }
-    playing = null
   }
 
   val current = playing
@@ -84,6 +102,9 @@ fun AppRoot(graph: AppGraph, relay: String) {
       onFinished = { finish(current) },
       onDismiss = { dismiss(current) },
       onOpenHistory = {
+        // History means the person took the wheel: keep the app open, never
+        // hand the screen back, and never power the panel off.
+        graph.session = null
         dismiss(current)
         screen = Screen.History
       },

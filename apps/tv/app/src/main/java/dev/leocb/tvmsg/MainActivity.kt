@@ -15,6 +15,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import dev.leocb.tvmsg.takeover.SleepTimer
+import dev.leocb.tvmsg.takeover.Takeover
+import dev.leocb.tvmsg.takeover.TakeoverSession
 import dev.leocb.tvmsg.ui.AppRoot
 import dev.leocb.tvmsg.ui.TvMsgTheme
 import kotlinx.coroutines.Dispatchers
@@ -37,15 +40,13 @@ class MainActivity : ComponentActivity() {
     handleIntent(intent)
     askForNotifications()
 
-    graph.lastInputAt = SystemClock.elapsedRealtime()
-
     setContent {
       TvMsgTheme {
         AppRoot(graph = graph, relay = BuildConfig.RELAY_URL)
       }
     }
 
-    lifecycleScope.launch { watchIdle(graph, intent.getLongExtra(EXTRA_IDLE_MS, IDLE_MS)) }
+    lifecycleScope.launch { watchSleep(graph, intent.getLongExtra(EXTRA_IDLE_MS, IDLE_MS)) }
 
     // TCL blocks third-party foreground services (TclAppBoot forbids
     // startForeground), so the app polls while it is on screen and the LAN
@@ -54,10 +55,14 @@ class MainActivity : ComponentActivity() {
       repeatOnLifecycle(Lifecycle.State.RESUMED) {
         while (isActive) {
           if (graph.store.pairing != null) {
-            val added = runCatching { graph.sync.pollOnce() }.getOrDefault(emptyList())
-            if (added.isNotEmpty()) {
-              graph.messages.value = graph.history.all()
-              graph.showNewest.value = true
+            val added = runCatching { graph.sync.pollOnce() }.getOrNull()
+            if (added != null) {
+              // A read that returns nothing is still an answer: the queue is empty.
+              graph.polled = true
+              if (added.isNotEmpty()) {
+                graph.messages.value = graph.history.all()
+                graph.showNewest.value = true
+              }
             }
           }
           delay(4_000)
@@ -73,38 +78,86 @@ class MainActivity : ComponentActivity() {
 
   override fun onResume() {
     super.onResume()
-    (application as TvMsgApp).graph.refreshHistory()
+    val graph = (application as TvMsgApp).graph
+    graph.inForeground = true
+    graph.refreshHistory()
+  }
+
+  override fun onPause() {
+    (application as TvMsgApp).graph.inForeground = false
+    super.onPause()
   }
 
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-    (application as TvMsgApp).graph.lastInputAt = SystemClock.elapsedRealtime()
+    if (event.action == KeyEvent.ACTION_DOWN) {
+      // Any key during a takeover is somebody at the remote: a woken session
+      // stays on, however long it has been idle.
+      (application as TvMsgApp).graph.session?.interacted = true
+    }
     return super.dispatchKeyEvent(event)
   }
 
   private fun handleIntent(intent: Intent?) {
     val deepLinked = intent?.action == Intent.ACTION_VIEW && intent.data?.scheme == "tvmsg"
-    if (deepLinked || intent?.getBooleanExtra(EXTRA_SHOW_NEWEST, false) == true) {
-      val graph = (application as TvMsgApp).graph
-      graph.wokeForMessage = true
-      graph.showNewest.value = true
-      graph.refreshHistory()
+    if (!deepLinked && intent?.getBooleanExtra(EXTRA_SHOW_NEWEST, false) != true) return
+
+    val graph = (application as TvMsgApp).graph
+    if (graph.session == null) {
+      // Latched once: Home Assistant repeats this link every 18 s while the TV
+      // is slow to come up, and a retry must not turn a wake into a takeover
+      // that never powers the set off.
+      val woken = Takeover.woken(intent?.data?.getQueryParameter(Takeover.WAKE_PARAM))
+      val session = TakeoverSession(woken = woken, returns = !woken && !graph.inForeground)
+      graph.polled = false
+      graph.session = session
+      if (session.returns) lifecycleScope.launch { closeIfNothingShows(graph, session) }
     }
+    graph.showNewest.value = true
+    graph.refreshHistory()
   }
 
   /**
-   * When this session was started for a message, power the TV off again once the
-   * queue has drained and the remote has been untouched for ten minutes. The
-   * panel cannot be powered down from an unprivileged app on an integrated TV,
-   * so this asks Home Assistant over the LAN.
+   * A doorbell can land a second after another launch already drained the
+   * queue. An awake takeover that finds nothing to show still hands the screen
+   * back instead of sitting on the app's home screen over a film.
    */
-  private suspend fun watchIdle(graph: AppGraph, idleMs: Long) {
-    while (true) {
-      delay(30_000)
-      if (!graph.wokeForMessage) continue
-      if (graph.messages.value.any { !it.played }) continue
-      if (SystemClock.elapsedRealtime() - graph.lastInputAt < idleMs) continue
+  private suspend fun closeIfNothingShows(graph: AppGraph, session: TakeoverSession) {
+    delay(AWAKE_GRACE_MS)
+    if (graph.session !== session) return
+    if (graph.messages.value.any { !it.played }) return
 
-      graph.wokeForMessage = false
+    graph.session = null
+    finishAndRemoveTask()
+  }
+
+  /**
+   * A takeover started by Home Assistant waking a sleeping panel powers it off
+   * again after a minute of silence, counted from the moment the queue drained.
+   * Any remote input kills the countdown for good: the TV is somebody's.
+   *
+   * Lives as long as the activity: the app can be on screen before a session
+   * starts, and every session gets a fresh countdown.
+   */
+  private suspend fun watchSleep(graph: AppGraph, idleMs: Long) {
+    var watched: TakeoverSession? = null
+    var timer = SleepTimer(idleMs)
+    while (true) {
+      delay(500)
+      val session = graph.session
+      if (session !== watched) {
+        watched = session
+        timer = SleepTimer(idleMs)
+      }
+      if (session == null || !session.woken) continue
+      if (session.interacted) {
+        graph.session = null
+        continue
+      }
+
+      val drained = graph.polled && graph.messages.value.none { !it.played }
+      if (!timer.shouldSleep(SystemClock.elapsedRealtime(), drained, session.interacted)) continue
+
+      graph.session = null
       withContext(Dispatchers.IO) { runCatching { requestSleep() } }
       return
     }
@@ -141,8 +194,11 @@ class MainActivity : ComponentActivity() {
 
   companion object {
     const val EXTRA_SHOW_NEWEST = "showNewest"
-    /** Test hook: `am start --el idleMs 60000` shortens the idle timeout for one session. */
+    /** Test hook: `am start --el idleMs 5000` shortens the sleep countdown for one session. */
     const val EXTRA_IDLE_MS = "idleMs"
-    private const val IDLE_MS = 10 * 60 * 1000L
+    /** How long a woken takeover waits, after showing everything, before powering off again. */
+    private const val IDLE_MS = 60 * 1000L
+    /** An awake takeover that never finds anything to show gives the screen back after this. */
+    private const val AWAKE_GRACE_MS = 20 * 1000L
   }
 }

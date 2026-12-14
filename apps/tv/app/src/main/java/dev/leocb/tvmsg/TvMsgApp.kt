@@ -6,6 +6,7 @@ import android.os.Build
 import dev.leocb.tvmsg.data.DeviceStore
 import dev.leocb.tvmsg.data.HistoryStore
 import dev.leocb.tvmsg.sync.SyncEngine
+import dev.leocb.tvmsg.takeover.TakeoverSession
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -30,11 +31,21 @@ class AppGraph(private val context: Context) {
   /** Set when the player should open on the newest message (notification / helper). */
   val showNewest = MutableStateFlow(false)
 
-  /** True when this session was started for a message, so it may power the TV off again. */
-  @Volatile var wokeForMessage = false
+  /**
+   * The takeover in progress, when the app was brought forward for a message.
+   * A launcher start leaves it null: reading history never powers the TV off
+   * and never closes itself.
+   */
+  @Volatile var session: TakeoverSession? = null
 
-  /** elapsedRealtime of the last remote input. */
-  @Volatile var lastInputAt = 0L
+  /** The activity is resumed, so a deep link finds a previous app to return to. */
+  @Volatile var inForeground = false
+
+  /**
+   * The inbox has been read at least once in this session. Until then an empty
+   * queue means "not fetched yet", not "nothing to show".
+   */
+  @Volatile var polled = false
 
   fun refreshHistory() {
     messages.value = history.all()

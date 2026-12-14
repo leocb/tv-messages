@@ -35,12 +35,36 @@ and then **the remote confirms on the TV**. A photographed QR alone is not enoug
 Items in one message play in order. When several messages are waiting, they play
 oldest first.
 
+While a message is on screen the app holds a transient audio focus request:
+whatever else was playing pauses, and resumes when the player closes. Text and
+image messages take the sound too, not only voice messages. The request is a
+plain `GAIN_TRANSIENT`, which asks for a pause — the `MAY_DUCK` variant is what
+would leave the other app playing quietly, and that is not a takeover. A player
+that never requested audio focus cannot be silenced by anyone else.
+
 | Remote | Action |
 |---|---|
 | OK / Enter / Space | pause / resume |
 | Right, media next | skip to the next item |
 | Left | open history (dismisses the current message) |
-| Back | dismiss, back to the home screen |
+| Back | dismiss; a takeover hands the screen back |
+
+## Takeover sessions
+
+A launch that asks for a message (`tvmsg://open`) is a session, and it ends one
+of two ways depending on what Home Assistant labels the launch with:
+
+- `?woke=1` — the set was asleep and HA had to power it on. The app shows the
+  queue and, a minute after it drains, asks HA to power the panel off again. Any
+  key press during the session kills that countdown for good; the TV is yours.
+- `?woke=0` or no parameter — the set was already on. The app plays the queue
+  over whatever was on screen, then closes itself so that app resumes. Opening
+  history (Left) keeps TV Messages in front instead.
+
+The app cannot tell which of the two happened on its own: a sleeping TV has no
+process to record the state, and the deep link is the only part of the path that
+crosses from HA to the TV. That is why the flag exists and why a missing flag is
+read as "already on" — never power off a panel somebody is watching.
 
 ## Wake from standby
 
@@ -56,12 +80,12 @@ That makes a real wake possible:
   target:
     entity_id: remote.your_tv
   data:
-    activity: "tvmsg://open"
+    activity: "tvmsg://open?woke=1"
 ```
 
 Verified from `mWakefulness=Asleep` with the app closed: the set powered up, the
 app opened, the screen flashed and the queued message was shown, with no manual
-step.
+step. Full automation in [`ha/tv_messages.yaml`](./ha/tv_messages.yaml).
 
 ### Deep link
 
@@ -69,8 +93,12 @@ Launching by package name is unreliable after the Play Store change the HA docs
 warn about; a deep link is not.
 
 ```bash
-adb shell am start -a android.intent.action.VIEW -d "tvmsg://open"
+adb shell am start -a android.intent.action.VIEW -d "tvmsg://open?woke=1"
 ```
+
+`woke=1` says "this launch powered the set on", so the app will power it off
+again. Leave it out when testing against an already-on TV: the app then returns
+to whatever was on screen when the queue drains.
 
 ### Doorbell: n8n polls the relay
 
@@ -102,6 +130,10 @@ unregistered while the workflow still reads as active.
 fixture the TypeScript implementation checks — and asserts that this app derives
 the same pairing key and code, decrypts the phone's sealed blob, and rejects
 replays and tampering.
+
+`TakeoverTest` pins the session rules: a countdown that starts at the drain,
+restarts when a message arrives, and stays dead after any input.
+
 ## Arrival signal
 
 No sound. A new message flashes the screen white three times on black (170 ms
@@ -109,10 +141,14 @@ each) before the content appears. Replaying from history does not flash.
 
 ## Auto power-off
 
-If the TV was woken for a message (opened by the HA deep link or a notification),
-the app asks Home Assistant to turn the panel off again once the queue has
-drained **and** the remote has been untouched for ten minutes. Any key press
-resets the timer; a new message cancels it.
+If the TV was woken for a message (`tvmsg://open?woke=1`), the app asks Home
+Assistant to turn the panel off again once the queue has drained **and** one
+minute has passed with no remote input. The countdown starts at the drain, not at
+the wake, so a long voice message is never cut short; a message arriving during
+those sixty seconds restarts it.
+
+Any key press during the session cancels the countdown permanently — Back
+included. Somebody touched the remote, so the TV is theirs.
 
 The app cannot power off an integrated panel itself — `DEVICE_POWER` is a system
 permission — so it POSTs to a LAN webhook:
@@ -122,5 +158,6 @@ curl -X POST http://homeassistant.local:8123/api/webhook/YOUR_ID
 ```
 
 Set via `BuildConfig.HA_SLEEP_WEBHOOK`. Sessions started by the user (not by a
-message) never auto-power-off.
+message) never auto-power-off, and neither does a takeover that found the set
+already on: there is something to return to instead.
 

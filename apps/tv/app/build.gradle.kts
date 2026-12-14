@@ -12,8 +12,8 @@ android {
     applicationId = "dev.leocb.tvmsg"
     minSdk = 26
     targetSdk = 34
-    versionCode = 1
-    versionName = "0.1.0"
+    versionCode = 2
+    versionName = "0.2.0"
     buildConfigField("String", "RELAY_URL", "\"https://relay.msg.leobottaro.com\"")
     // Set per machine in ~/.gradle/gradle.properties or -PtvmsgSleepWebhook=...
     buildConfigField(

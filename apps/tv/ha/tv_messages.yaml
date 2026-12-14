@@ -41,13 +41,26 @@ tv_messages:
           value_template: "{{ value_json.messages | default([]) | count }}"
 
   automation:
-    - id: tv_messages_show
-      alias: "TV Messages: show on TV"
+    # The set was asleep. Home Assistant is the only party that knows: a
+    # sleeping TV runs no process to record it, so the launch itself carries
+    # the verdict (`?woke=1`) and the app powers the panel off again a minute
+    # after the queue drains, unless the remote is touched.
+    - id: tv_messages_show_woken
+      alias: "TV Messages: show on TV (wake it)"
       mode: single
       trigger:
         - platform: numeric_state
           entity_id: sensor.tv_messages_pending
           above: 0
+      condition:
+        # `unavailable` and `unknown` are a set that is off or still coming up,
+        # not a set somebody is watching.
+        - condition: state
+          entity_id: !secret tvmsg_remote
+          state:
+            - "off"
+            - "unavailable"
+            - "unknown"
       action:
         # The TV is only intermittently reachable in standby: measured closed at
         # 5-60 s, open around 90 s, closed again. So wake attempts are retried
@@ -74,8 +87,31 @@ tv_messages:
                 target:
                   entity_id: !secret tvmsg_remote
                 data:
-                  activity: "tvmsg://open"
+                  activity: "tvmsg://open?woke=1"
               - delay: "00:00:18"
+
+    # The set is already on: show the queue over whatever is playing, then the
+    # app closes itself and that app is back. One launch is enough — the remote
+    # is reachable when the set is awake — and a retry would only relaunch the
+    # app after it has already handed the screen back.
+    - id: tv_messages_show_awake
+      alias: "TV Messages: show on TV (already on)"
+      mode: single
+      trigger:
+        - platform: numeric_state
+          entity_id: sensor.tv_messages_pending
+          above: 0
+      condition:
+        - condition: state
+          entity_id: !secret tvmsg_remote
+          state: "on"
+      action:
+        - action: remote.turn_on
+          continue_on_error: true
+          target:
+            entity_id: !secret tvmsg_remote
+          data:
+            activity: "tvmsg://open?woke=0"
 
     - id: tv_messages_wake_only
       alias: "TV Messages: wake TV only"
@@ -104,7 +140,8 @@ tv_messages:
           target:
             entity_id: !secret tvmsg_remote
           data:
-            activity: "tvmsg://open"
+            # The person asked for the app, so it never powers the set off.
+            activity: "tvmsg://open?woke=0"
         - action: input_boolean.turn_off
           target:
             entity_id: input_boolean.tv_messages_open

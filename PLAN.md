@@ -184,6 +184,11 @@ foreground playback service.
   restricted on Android 10+, so the ladder is: full-screen-intent notification →
   `SYSTEM_ALERT_WINDOW` appop (granted via adb) → device owner. Record which rung
   is active in settings.
+- **Session end:** only Home Assistant knows whether the set was asleep, so the
+  launch carries it (`tvmsg://open?woke=1`). A woken session powers the panel off
+  again one minute after the queue drains, unless the remote is touched; a
+  takeover over a TV that was already on closes the activity and the previous app
+  resumes.
 - **Playback queue:** one item at a time, crossfading, with a progress bar.
 
 | Item | Duration |
@@ -228,8 +233,8 @@ require it).
 The switch is TCL's "Screenless service" / connected standby
 (`tcl_sys_network_standby_enabled=1`). With it on, the set stays reachable while
 the panel and Android are asleep — the same channel the Google Home app uses.
-`remote.turn_on` with `activity: tvmsg://open` powers it up and opens the app in
-one call.
+`remote.turn_on` with `activity: tvmsg://open?woke=1` powers it up and opens the
+app in one call.
 
 Verified end to end with no manual step: message sent while
 `mWakefulness=Asleep` → n8n poll → HA webhook → TV awake, app in front, screen
