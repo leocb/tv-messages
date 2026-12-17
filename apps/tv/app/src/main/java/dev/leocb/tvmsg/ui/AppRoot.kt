@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.leocb.tvmsg.AppGraph
 import dev.leocb.tvmsg.data.HistoryStore
+import dev.leocb.tvmsg.takeover.Takeover
 import kotlinx.coroutines.launch
 
 private enum class Screen { Home, History, Settings, Pairing }
@@ -28,6 +29,7 @@ fun AppRoot(graph: AppGraph, relay: String) {
 
   val entries by graph.messages.collectAsStateWithLifecycle()
   val showNewest by graph.showNewest.collectAsStateWithLifecycle()
+  val audioFocusLost by graph.audioFocusLost.collectAsStateWithLifecycle()
 
   // A message arriving while something else is on screen takes over.
   LaunchedEffect(Unit) {
@@ -55,7 +57,12 @@ fun AppRoot(graph: AppGraph, relay: String) {
     val session = graph.session
     if (session == null || !session.returns) return
     graph.session = null
-    (context as? Activity)?.finishAndRemoveTask()
+    // The window is translucent, so the app underneath never stopped playing —
+    // it only lost audio focus and resumes from where it was the moment we give
+    // focus back, before closing.
+    Takeover.handBack(graph::releaseAudioFocus) {
+      (context as? Activity)?.finishAndRemoveTask()
+    }
   }
 
   fun finish(entry: HistoryStore.Entry) {
@@ -99,6 +106,7 @@ fun AppRoot(graph: AppGraph, relay: String) {
     current != null -> PlayerScreen(
       entry = current,
       history = graph.history,
+      focusLost = audioFocusLost,
       onFinished = { finish(current) },
       onDismiss = { dismiss(current) },
       onOpenHistory = {

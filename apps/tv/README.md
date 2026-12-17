@@ -35,12 +35,20 @@ and then **the remote confirms on the TV**. A photographed QR alone is not enoug
 Items in one message play in order. When several messages are waiting, they play
 oldest first.
 
-While a message is on screen the app holds a transient audio focus request:
-whatever else was playing pauses, and resumes when the player closes. Text and
-image messages take the sound too, not only voice messages. The request is a
-plain `GAIN_TRANSIENT`, which asks for a pause — the `MAY_DUCK` variant is what
-would leave the other app playing quietly, and that is not a takeover. A player
-that never requested audio focus cannot be silenced by anyone else.
+While the app is visible it holds a transient audio focus request: whatever else
+was playing pauses the moment TV Messages covers it, and resumes from the same
+spot when the app leaves. Text and image messages take the sound too, not only
+voice messages. The request is a plain `GAIN_TRANSIENT`, which asks for a pause
+— the `MAY_DUCK` variant is what would leave the other app playing quietly, and
+that is not a takeover. A player that never requested audio focus cannot be
+silenced by anyone else.
+
+The activity window is **translucent** (every screen paints its own opaque
+background). That only pauses the app underneath, never stops it: a video app
+that tears its player down in `onStop` — Disney+ does — would otherwise come
+back to its detail page with a Resume button. With the window translucent it
+stays alive and paused for as long as TV Messages holds audio focus, so
+releasing focus and closing returns to the exact frame that was playing.
 
 | Remote | Action |
 |---|---|
@@ -58,7 +66,8 @@ of two ways depending on what Home Assistant labels the launch with:
   queue and, a minute after it drains, asks HA to power the panel off again. Any
   key press during the session kills that countdown for good; the TV is yours.
 - `?woke=0` or no parameter — the set was already on. The app plays the queue
-  over whatever was on screen, then closes itself so that app resumes. Opening
+  over whatever was on screen, then releases audio focus and closes itself so
+  that app resumes playback automatically from where it was paused. Opening
   history (Left) keeps TV Messages in front instead.
 
 The app cannot tell which of the two happened on its own: a sleeping TV has no
@@ -132,7 +141,10 @@ the same pairing key and code, decrypts the phone's sealed blob, and rejects
 replays and tampering.
 
 `TakeoverTest` pins the session rules: a countdown that starts at the drain,
-restarts when a message arrives, and stays dead after any input.
+restarts when a message arrives, stays dead after any input, pauses on any
+audio-focus loss, and releases audio focus before closing. `TakeoverWindowTest`
+pins the theme and manifest settings that keep an already-on takeover
+returning to the film underneath instead of its detail page.
 
 ## Auto power-off
 

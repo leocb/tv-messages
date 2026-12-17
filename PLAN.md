@@ -187,8 +187,9 @@ foreground playback service.
 - **Session end:** only Home Assistant knows whether the set was asleep, so the
   launch carries it (`tvmsg://open?woke=1`). A woken session powers the panel off
   again one minute after the queue drains, unless the remote is touched; a
-  takeover over a TV that was already on closes the activity and the previous app
-  resumes.
+  takeover over a TV that was already on holds transient audio focus behind a
+  translucent window (so the previous app is paused, never stopped), then
+  releases focus and closes so that app resumes from the exact spot.
 - **Playback queue:** one item at a time, crossfading, with a progress bar.
 
 | Item | Duration |

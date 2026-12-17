@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <style name="Theme.TvMsg" parent="android:Theme.Material.NoActionBar">
-    <item name="android:windowBackground">#0b0b0e</item>
-    <item name="android:colorBackground">#0b0b0e</item>
+    <!-- Translucent so the app underneath is paused but never stopped: a
+         video app that tears its player down in onStop would otherwise come
+         back to its detail page with a Resume button instead of continuing.
+         Every screen paints its own opaque background. -->
+    <item name="android:windowIsTranslucent">true</item>
+    <item name="android:windowBackground">@android:color/transparent</item>
+    <item name="android:colorBackground">@android:color/transparent</item>
     <item name="android:statusBarColor">#00000000</item>
     <item name="android:navigationBarColor">#00000000</item>
     <item name="android:windowFullscreen">true</item>

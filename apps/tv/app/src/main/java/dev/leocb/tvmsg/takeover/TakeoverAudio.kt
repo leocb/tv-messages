@@ -8,16 +8,19 @@ import android.os.Handler
 import android.os.Looper
 
 /**
- * Takes the sound away from whatever else is playing while a message is on
- * screen, and gives it back when the player closes.
+ * Takes the sound away from whatever else is playing while TV Messages is
+ * visible, and gives it back when the app leaves the screen.
  *
  * The gain type is what decides pause versus duck: `AUDIOFOCUS_GAIN_TRANSIENT`
  * makes the other app pause and resume on `AUDIOFOCUS_GAIN`, while the
  * `MAY_DUCK` variant would only turn it down. Android cannot pause another app
- * directly — one that never asked for audio focus cannot be silenced.
+ * directly — one that never asked for audio focus cannot be silenced. Because
+ * our window is translucent, the app underneath is paused but never stopped;
+ * audio focus is the one thing keeping it quiet, so the request spans the whole
+ * activity rather than only the message player.
  *
  * ExoPlayer is configured with `handleAudioFocus = false`; this class owns the
- * request for the whole player, so a text or image message pauses the film too.
+ * request for the app, so a text or image message pauses the film too.
  */
 class TakeoverAudio(
   context: Context,
@@ -33,13 +36,17 @@ class TakeoverAudio(
     )
     .setOnAudioFocusChangeListener(this, Handler(Looper.getMainLooper()))
     .build()
+  private var held = false
 
   fun request() {
-    manager?.requestAudioFocus(request)
+    if (held) return
+    held = manager?.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
   }
 
   fun abandon() {
+    if (!held) return
     manager?.abandonAudioFocusRequest(request)
+    held = false
   }
 
   override fun onAudioFocusChange(focusChange: Int) = onFocusChange(focusChange)

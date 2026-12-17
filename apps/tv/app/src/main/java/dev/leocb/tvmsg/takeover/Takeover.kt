@@ -16,6 +16,23 @@ object Takeover {
    * somebody is watching.
    */
   fun woken(param: String?): Boolean = param == "1"
+
+  /**
+   * True when an audio-focus change should pause the message. Every loss
+   * (permanent, transient, duck-only) is negative; every grant, transient
+   * included, is positive.
+   */
+  fun focusLost(change: Int): Boolean = change < 0
+
+  /**
+   * Hand the screen back to the app underneath. Audio focus is released first,
+   * so that app receives `AUDIOFOCUS_GAIN` while its activity is still paused
+   * by our translucent window (not torn down), and then TV Messages closes.
+   */
+  fun handBack(releaseAudioFocus: () -> Unit, close: () -> Unit) {
+    releaseAudioFocus()
+    close()
+  }
 }
 
 /**

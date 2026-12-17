@@ -81,10 +81,13 @@ class MainActivity : ComponentActivity() {
     val graph = (application as TvMsgApp).graph
     graph.inForeground = true
     graph.refreshHistory()
+    graph.audio.request()
   }
 
   override fun onPause() {
-    (application as TvMsgApp).graph.inForeground = false
+    val graph = (application as TvMsgApp).graph
+    graph.inForeground = false
+    graph.releaseAudioFocus()
     super.onPause()
   }
 
@@ -127,7 +130,7 @@ class MainActivity : ComponentActivity() {
     if (graph.messages.value.any { !it.played }) return
 
     graph.session = null
-    finishAndRemoveTask()
+    Takeover.handBack(graph::releaseAudioFocus, ::finishAndRemoveTask)
   }
 
   /**

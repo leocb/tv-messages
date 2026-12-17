@@ -1,7 +1,6 @@
 package dev.leocb.tvmsg.ui
 
 import android.graphics.BitmapFactory
-import android.media.AudioManager
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
@@ -49,7 +48,6 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import dev.leocb.tvmsg.data.HistoryStore
 import dev.leocb.tvmsg.proto.Protocol
-import dev.leocb.tvmsg.takeover.TakeoverAudio
 import kotlinx.coroutines.delay
 import kotlin.math.pow
 import kotlinx.coroutines.isActive
@@ -66,6 +64,7 @@ private const val IMAGE_MS = 15_000L
 fun PlayerScreen(
   entry: HistoryStore.Entry,
   history: HistoryStore,
+  focusLost: Boolean,
   onFinished: () -> Unit,
   onDismiss: () -> Unit,
   onOpenHistory: () -> Unit,
@@ -97,34 +96,29 @@ fun PlayerScreen(
   val total = entry.items.size
   val item = entry.items.getOrNull(index)
 
-  // Whoever was playing stops for as long as this screen is up, and picks up
-  // again when it closes. A plain GAIN_TRANSIENT asks for a pause; only the
-  // MAY_DUCK variant would let the other app keep playing quietly.
-  val audio = remember {
-    TakeoverAudio(context) { change ->
-      if (change == AudioManager.AUDIOFOCUS_GAIN) {
-        if (pausedByFocus) {
-          pausedByFocus = false
-          paused = false
-        }
-      } else if (!paused) {
+  // The activity owns the transient request for the whole time it is visible,
+  // so the app underneath is quiet before the message even starts loading. If
+  // something else takes focus back, pause the message until it returns.
+  LaunchedEffect(focusLost) {
+    if (focusLost) {
+      if (!paused) {
         pausedByFocus = true
         paused = true
       }
+    } else if (pausedByFocus) {
+      pausedByFocus = false
+      paused = false
     }
-  }
-  DisposableEffect(audio) {
-    audio.request()
-    onDispose { audio.abandon() }
   }
 
   // Route the system back button to the in-app dismissal instead of leaving the app.
   BackHandler { onDismiss() }
 
   LaunchedEffect(entry.id) {
-    // A new message plays again, whatever stopped the last one.
-    paused = false
-    pausedByFocus = false
+    // A new message plays again, whatever stopped the last one, unless focus is
+    // still held elsewhere.
+    paused = focusLost
+    pausedByFocus = focusLost
 
     for ((position, current) in entry.items.withIndex()) {
       index = position
