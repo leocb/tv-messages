@@ -58,9 +58,13 @@ Outputs: 192, 512, a maskable 512 (content scaled into the 80% safe zone) and a
 ## Camera
 
 The composer can either pick an image from the gallery or open the rear camera
-for a live preview and take a photo with the shutter button. A captured frame is
-encoded to JPEG and then goes through the same 1920 px downscale/WebP path as a
-picked image.
+for a live preview and take a photo with the shutter button. The preview shows
+the full sensor frame, with controls to flip between the rear and front camera,
+toggle the torch where the device exposes it, and tap a spot to focus there
+before continuous autofocus resumes. Selfies are mirrored to match the preview.
+A captured frame is encoded to JPEG and then goes through the same 1920 px
+downscale/WebP path as a picked image, and the attachment preview shows the
+whole photo without cropping.
 
 The scanner and photo camera ask for continuous autofocus (`focusMode`) and
 re-apply it once the track is live, because several Android browsers ignore it on
