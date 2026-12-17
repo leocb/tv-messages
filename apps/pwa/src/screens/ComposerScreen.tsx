@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { StoredIdentity, StoredPairing } from '../lib/session'
 import type { Draft } from '../lib/send'
 import { sendMessage } from '../lib/send'
@@ -6,6 +6,7 @@ import type { PreparedImage, RecorderHandle, Recording } from '../lib/media'
 import { analyseRecording, prepareImage, startRecording } from '../lib/media'
 import { formatBytes, formatDuration } from '../lib/format'
 import { describeError } from '../lib/errors'
+import { CameraCapture } from '../components/CameraCapture'
 
 interface Props {
   identity: StoredIdentity
@@ -25,6 +26,7 @@ export function ComposerScreen({ identity, pairing, onError, onSent }: Props) {
   const [recording, setRecording] = useState(false)
   const [elapsed, setElapsed] = useState(0)
   const [sending, setSending] = useState(false)
+  const [cameraOpen, setCameraOpen] = useState(false)
 
   const fileRef = useRef<HTMLInputElement>(null)
   const recorderRef = useRef<RecorderHandle | null>(null)
@@ -52,16 +54,26 @@ export function ComposerScreen({ identity, pairing, onError, onSent }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recording])
 
+  async function acceptImage(blob: Blob): Promise<boolean> {
+    try {
+      setImage(await prepareImage(blob))
+      return true
+    } catch (error) {
+      onError(describeError(error))
+      return false
+    }
+  }
+
   async function pickImage(file: File | undefined) {
     if (!file) return
     try {
-      setImage(await prepareImage(file))
-    } catch (error) {
-      onError(describeError(error))
+      await acceptImage(file)
     } finally {
       if (fileRef.current) fileRef.current.value = ''
     }
   }
+
+  const closeCamera = useCallback(() => setCameraOpen(false), [])
 
   async function toggleRecording() {
     if (recording) {
@@ -159,31 +171,47 @@ export function ComposerScreen({ identity, pairing, onError, onSent }: Props) {
         </div>
       ) : null}
 
-      <div className="composer-tools">
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*"
-          hidden
-          onChange={(event) => void pickImage(event.target.files?.[0])}
+      {cameraOpen ? (
+        <CameraCapture
+          onCapture={acceptImage}
+          onCancel={closeCamera}
+          onError={onError}
         />
-        <button
-          type="button"
-          className="ghost"
-          onClick={() => fileRef.current?.click()}
-          disabled={sending || recording || Boolean(image)}
-        >
-          Photo
-        </button>
-        <button
-          type="button"
-          className={recording ? 'ghost recording' : 'ghost'}
-          onClick={() => void toggleRecording()}
-          disabled={sending || Boolean(audio)}
-        >
-          {recording ? `Stop ${formatDuration(elapsed)}` : 'Voice'}
-        </button>
-      </div>
+      ) : (
+        <div className="composer-tools">
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(event) => void pickImage(event.target.files?.[0])}
+          />
+          <button
+            type="button"
+            className="ghost"
+            onClick={() => fileRef.current?.click()}
+            disabled={sending || recording || Boolean(image)}
+          >
+            Photo
+          </button>
+          <button
+            type="button"
+            className="ghost"
+            onClick={() => setCameraOpen(true)}
+            disabled={sending || recording || Boolean(image)}
+          >
+            Camera
+          </button>
+          <button
+            type="button"
+            className={recording ? 'ghost recording' : 'ghost'}
+            onClick={() => void toggleRecording()}
+            disabled={sending || Boolean(audio)}
+          >
+            {recording ? `Stop ${formatDuration(elapsed)}` : 'Voice'}
+          </button>
+        </div>
+      )}
 
       <button type="button" className="primary wide" onClick={() => void send()} disabled={!canSend}>
         {sending ? 'Sending…' : 'Send'}

@@ -304,7 +304,8 @@ textarea {
   touch-action: none;
 }
 
-.scanner-frame {
+.scanner-frame,
+.camera-frame {
   position: relative;
   width: 100%;
   aspect-ratio: 4 / 3;
@@ -315,7 +316,8 @@ textarea {
   margin-bottom: 0.5rem;
 }
 
-.scanner video {
+.scanner video,
+.camera video {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -325,7 +327,8 @@ textarea {
   touch-action: none;
 }
 
-.scanner video:not(.live) {
+.scanner video:not(.live),
+.camera video:not(.live) {
   display: none;
 }
 
@@ -398,6 +401,14 @@ textarea {
 .composer-text {
   min-height: 6rem;
   margin-bottom: 0.7rem;
+}
+
+.camera {
+  margin: 0.8rem 0 0.2rem;
+}
+
+.camera .row-actions {
+  margin-top: 0;
 }
 
 .composer-tools {

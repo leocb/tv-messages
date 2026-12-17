@@ -57,8 +57,14 @@ Outputs: 192, 512, a maskable 512 (content scaled into the 80% safe zone) and a
 
 ## Camera
 
-The scanner asks for continuous autofocus (`focusMode`) and re-applies it once the
-track is live, because several Android browsers ignore it on the first pass.
+The composer can either pick an image from the gallery or open the rear camera
+for a live preview and take a photo with the shutter button. A captured frame is
+encoded to JPEG and then goes through the same 1920 px downscale/WebP path as a
+picked image.
+
+The scanner and photo camera ask for continuous autofocus (`focusMode`) and
+re-apply it once the track is live, because several Android browsers ignore it on
+the first pass.
 
 Pinch on the preview zooms the scan: it uses the track's hardware `zoom` when the
 camera exposes one, and otherwise crops the frame to the centre before decoding
