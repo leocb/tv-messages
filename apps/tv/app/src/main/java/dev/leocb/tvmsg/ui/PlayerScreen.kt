@@ -30,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -94,7 +93,6 @@ fun PlayerScreen(
   var progress by remember(entry.id) { mutableFloatStateOf(0f) }
   var skip by remember(entry.id) { mutableIntStateOf(0) }
   var image by remember(entry.id) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
-  var flash by remember(entry.id) { mutableStateOf(false) }
 
   val total = entry.items.size
   val item = entry.items.getOrNull(index)
@@ -127,16 +125,6 @@ fun PlayerScreen(
     // A new message plays again, whatever stopped the last one.
     paused = false
     pausedByFocus = false
-    // Arrival signal: three white flashes on black, then the content. Only for
-    // messages that have not been seen; replaying from history stays quiet.
-    if (!entry.played) {
-      repeat(3) {
-        flash = true
-        delay(170)
-        flash = false
-        delay(170)
-      }
-    }
 
     for ((position, current) in entry.items.withIndex()) {
       index = position
@@ -205,10 +193,6 @@ fun PlayerScreen(
       if (paused) {
         Text("·  Paused", color = Accent, fontSize = 16.sp)
       }
-    }
-
-    if (flash) {
-      Box(Modifier.fillMaxSize().background(Color.White))
     }
 
     if (total > 1) {

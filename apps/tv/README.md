@@ -84,7 +84,7 @@ That makes a real wake possible:
 ```
 
 Verified from `mWakefulness=Asleep` with the app closed: the set powered up, the
-app opened, the screen flashed and the queued message was shown, with no manual
+app opened and the queued message was shown, with no manual
 step. Full automation in [`ha/tv_messages.yaml`](./ha/tv_messages.yaml).
 
 ### Deep link
@@ -133,11 +133,6 @@ replays and tampering.
 
 `TakeoverTest` pins the session rules: a countdown that starts at the drain,
 restarts when a message arrives, and stays dead after any input.
-
-## Arrival signal
-
-No sound. A new message flashes the screen white three times on black (170 ms
-each) before the content appears. Replaying from history does not flash.
 
 ## Auto power-off
 

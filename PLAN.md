@@ -237,8 +237,8 @@ the panel and Android are asleep — the same channel the Google Home app uses.
 app in one call.
 
 Verified end to end with no manual step: message sent while
-`mWakefulness=Asleep` → n8n poll → HA webhook → TV awake, app in front, screen
-flashed, inbox drained.
+`mWakefulness=Asleep` → n8n poll → HA webhook → TV awake, app in front, inbox
+drained.
 
 Design:
 
